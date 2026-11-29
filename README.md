@@ -2,8 +2,8 @@
 
 [Русская инструкция](README.ru.md) · [Downloads](https://github.com/ThePalmori/LuxBridge/releases/latest)
 
-Danation: https://www.donationalerts.com/r/thepalmori
-For bag report: thepalmoribags@gmail.com
+Donation: https://www.donationalerts.com/r/thepalmori
+For bug reports: thepalmoribags@gmail.com
 
 LuxBridge uses the ambient-light sensor of an Android phone to adjust external monitor brightness over your local Wi-Fi. The Linux service sends hardware brightness commands over DDC/CI. The GTK application shows the current light level, the phone connection, and per-monitor brightness controls.
 
@@ -40,12 +40,12 @@ A manual launcher at `~/.local/bin/luxbridge` may take precedence over the syste
 1. Install `LuxBridge.apk` on the phone and connect both devices to the same Wi-Fi network.
 2. Open LuxBridge on Linux. When no phone is paired, the QR code appears in the main window. Use **Replace phone** (Russian **Заменить телефон**) to create a code for another phone.
 3. In the Android app tap **Scan QR code** (**Сканировать QR-код**). Alternatively, copy the code from Linux and paste it on the phone. Each code expires after three minutes.
-4. Turn on automatic brightness and set the minimum and maximum for each monitor on Linux. Save each monitor’s settings. To set brightness manually, turn off automatic brightness globally or for that monitor.
+4. Turn on automatic brightness and set the minimum and maximum for each monitor on Linux. Save each monitor's settings. To set brightness manually, turn off automatic brightness globally or for that monitor.
 5. Add the LuxBridge widget through the app or the home screen. Long-press it and use the launcher's resize handles. The compact layout toggles automatic brightness by tapping the whole tile. The wider layouts have a separate switch. Available sizes depend on the launcher grid.
 
 On a narrow screen the app uses one column. A wide window, such as the inner display of a foldable, shows status and options beside pairing. The phone keeps its pairing when the layout changes. The current interface labels are in Russian.
 
-Turning off automatic brightness restores each monitor’s brightness from before automatic adjustment. Losing the connection holds the last brightness. Automatic brightness resumes after reconnection only if it was left enabled. Pairing uses TLS with a certificate fingerprint in the QR code and a device-specific key.
+Turning off automatic brightness restores each monitor's brightness from before automatic adjustment. Losing the connection holds the last brightness. Automatic brightness resumes after reconnection only if it was left enabled. Pairing uses TLS with a certificate fingerprint in the QR code and a device-specific key.
 
 Choose **Theme → Dark** in the Linux window menu. On Android, open the theme selector in the options section. Both apps can also follow the system theme.
 
@@ -66,9 +66,9 @@ Keep the state directory `~/.local/state/luxbridge/` (or the equivalent under `X
 
 ## Troubleshooting
 
-- Run `ddcutil detect` as your desktop user. Enable DDC/CI in the monitor’s own menu if available. A direct video cable can help when an adapter forwards display identification but drops control commands.
-- If the phone cannot reach the PC, check that the VPN allows a route to the PC's LAN address, that guest Wi-Fi is not isolating clients, and that the PC accepts inbound TCP `42861` from the home subnet. Keep the firewall rule scoped to that subnet and interface.
-- If Android repeatedly suspends transmission, check the app’s background battery settings. LuxBridge offers a screen-off mode for non-wakeup sensors, which may increase battery use. After a reboot or force-stop on Android, open LuxBridge and tap **Connect** (**Подключиться**).
+- Run `ddcutil detect` as your desktop user. Enable DDC/CI in the monitor's own menu if available. A direct video cable can help when an adapter forwards display identification but drops control commands.
+- If the phone cannot reach the PC, check that any VPN allows a route to the PC's LAN address, that guest Wi-Fi is not isolating clients, and that the PC accepts inbound TCP `42861` from the home subnet. Keep the firewall rule scoped to that subnet and interface.
+- If Android repeatedly suspends transmission, check the app's background battery settings. LuxBridge offers a screen-off mode for non-wakeup sensors, which may increase battery use. After a reboot or force-stop on Android, open LuxBridge and tap **Connect** (**Подключиться**).
 - Check the user service with `systemctl --user status luxbridge.service` and `journalctl --user -u luxbridge.service`.
 
 ## Build from source
