@@ -10,9 +10,9 @@ Download the Android APK and the Linux package for your distribution from [GitHu
 
 | Distribution | Install |
 | --- | --- |
-| Debian 13 or Ubuntu 24.04 and newer | `sudo apt install ./luxbridge_1.4.0-1_all.deb` |
-| Fedora | `sudo dnf install ./luxbridge-1.4.0-1.noarch.rpm` |
-| Arch Linux and compatible distributions | `sudo pacman -U ./luxbridge-1.4.0-1-any.pkg.tar.zst` |
+| Debian 13 or Ubuntu 24.04 and newer | `sudo apt install ./luxbridge_1.4.1-1_all.deb` |
+| Fedora | `sudo dnf install ./luxbridge-1.4.1-1.noarch.rpm` |
+| Arch Linux and compatible distributions | `sudo pacman -U ./luxbridge-1.4.1-1-any.pkg.tar.zst` |
 
 Start the service as your desktop user, then open **LuxBridge** from the application menu.
 

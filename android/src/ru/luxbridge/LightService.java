@@ -32,7 +32,7 @@ public final class LightService extends Service implements SensorEventListener {
     static final String REFRESH = "ru.luxbridge.REFRESH";
     static final String CHANGED = "ru.luxbridge.CHANGED";
     private static final String CHANNEL = "connection";
-    private static final long HEARTBEAT = 9000;
+    private static final long HEARTBEAT = 4000;
     private final Handler main = new Handler(android.os.Looper.getMainLooper());
     private HandlerThread thread;
     private Handler worker;
@@ -178,6 +178,13 @@ public final class LightService extends Service implements SensorEventListener {
             Float measured = lux;
             JSONObject sample = new JSONObject().put("op", "sample")
                     .put("lux", measured == null ? JSONObject.NULL : (double) measured);
+            if (getSystemService(android.os.PowerManager.class).isInteractive()) {
+                int brightness = android.provider.Settings.System.getInt(getContentResolver(),
+                        android.provider.Settings.System.SCREEN_BRIGHTNESS, -1);
+                if (brightness >= 0 && brightness <= 255) {
+                    sample.put("screen_brightness", Math.round(brightness * 100f / 255f));
+                }
+            }
             updateStatus(connection.exchange(sample));
             delay = 2000;
             schedule(HEARTBEAT);

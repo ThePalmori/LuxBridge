@@ -99,13 +99,13 @@ class Light:
         self.reset()
 
     def reset(self):
-        self.samples = deque(maxlen=5)
+        self.samples = deque(maxlen=3)
         self.filtered = None
         self.updated = None
 
     def add(self, lux, now):
         self.samples.append((now, math.log1p(lux)))
-        while self.samples[0][0] < now - 42:
+        while self.samples[0][0] < now - 22:
             self.samples.popleft()
         # Wait for enough samples to reject one isolated spike, including at startup.
         if len(self.samples) < 3:
@@ -114,13 +114,14 @@ class Light:
         if self.filtered is None:
             self.filtered = value
         else:
-            self.filtered += (1 - math.exp(-(now - self.updated) / 14)) * (value - self.filtered)
+            self.filtered += (1 - math.exp(-(now - self.updated) / 4)) * (value - self.filtered)
         self.updated = now
 
-    def target(self, low, high):
-        fraction = max(0, min(1, (self.filtered - math.log1p(3)) /
-                             (math.log1p(650) - math.log1p(3))))
-        return round(low + fraction * (high - low))
+    def target(self, low, high, phone=None):
+        fraction = max(0, min(1, (self.filtered - math.log1p(2)) /
+                             (math.log1p(220) - math.log1p(2))))
+        target = round(low + fraction * (high - low))
+        return target if phone is None else min(high, max(target, round(phone * 0.85)))
 
 
 @dataclass
@@ -231,6 +232,7 @@ class Controller:
         self.light = Light()
         self.link_at = self.lux_at = float("-inf")
         self.lux = None
+        self.phone_brightness = None
         self.code = None
         self.expires = 0
         self.scan = asyncio.Event()
@@ -274,14 +276,16 @@ class Controller:
     def reset_link(self):
         self.link_at = self.lux_at = float("-inf")
         self.lux = None
+        self.phone_brightness = None
         self.light.reset()
 
-    def sample(self, value):
+    def sample(self, value, phone_brightness=None):
         was_fresh = self.fresh()
         self.link_at = elapsed()
         if value is None:
             self.lux_at = float("-inf")
             self.lux = None
+            self.phone_brightness = None
             self.light.reset()
             return
         if type(value) not in {int, float} or not 0 <= value <= 1_000_000:
@@ -291,6 +295,8 @@ class Controller:
         self.lux_at = self.link_at
         self.lux = value
         self.light.add(value, self.link_at)
+        self.phone_brightness = (phone_brightness if type(phone_brightness) is int
+                                 and 0 <= phone_brightness <= 100 else None)
 
     async def mode(self, enabled):
         if type(enabled) is not bool:
@@ -331,11 +337,11 @@ class Controller:
 
         if not self.auto_active():
             return
-        target = self.light.target(cfg["min"], cfg["max"])
+        target = self.light.target(cfg["min"], cfg["max"], self.phone_brightness)
         delta = target - display.brightness
         if abs(delta) >= 2 or (delta and target in {cfg["min"], cfg["max"]}):
             target_raw = round(display.maximum * target / 100)
-            step = max(1, round(display.maximum * 0.03))
+            step = max(1, round(display.maximum * 0.06))
             raw_delta = target_raw - display.raw
             await write_raw(display, display.raw + max(-step, min(step, raw_delta)))
 
@@ -487,7 +493,7 @@ class Controller:
                     if self.client is not writer:
                         break
                     if request.get("op") == "sample":
-                        self.sample(request.get("lux"))
+                        self.sample(request.get("lux"), request.get("screen_brightness"))
                     elif request.get("op") == "mode":
                         if request.get("revision") == self.config.get("mode_revision", 0):
                             await self.mode(request.get("auto"))

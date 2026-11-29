@@ -20,6 +20,9 @@ class LightTest(unittest.TestCase):
         self.assertIsNone(light.filtered)
         light.add(20, 18)
         dim = light.target(10, 90)
+        self.assertGreater(dim, 40)
+        self.assertEqual(light.target(10, 90, phone=80), 68)
+        self.assertEqual(light.target(10, 60, phone=100), 60)
         for now in (27, 36, 45):
             light.add(20, now)
         self.assertEqual(light.target(10, 90), dim)
