@@ -70,8 +70,12 @@ final class Connection implements AutoCloseable {
         }
 
         void save(SharedPreferences settings, String key) {
-            settings.edit().putString("address", address).putInt("port", port).putString("pin", pin)
-                    .putString("host", host).putString("key", key).apply();
+            write(settings.edit(), key).apply();
+        }
+
+        SharedPreferences.Editor write(SharedPreferences.Editor editor, String key) {
+            return editor.putString("address", address).putInt("port", port).putString("pin", pin)
+                    .putString("host", host).putString("key", key);
         }
     }
 

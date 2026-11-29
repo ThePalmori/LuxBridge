@@ -1,5 +1,5 @@
 Name:           luxbridge
-Version:        1.3.0
+Version:        1.4.0
 Release:        1%{?dist}
 Summary:        Android-powered automatic brightness for external monitors
 License:        LicenseRef-LuxBridge

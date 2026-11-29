@@ -10,9 +10,9 @@ Download the Android APK and the Linux package for your distribution from [GitHu
 
 | Distribution | Install |
 | --- | --- |
-| Debian 13 or Ubuntu 24.04 and newer | `sudo apt install ./luxbridge_1.3.0-1_all.deb` |
-| Fedora | `sudo dnf install ./luxbridge-1.3.0-1.noarch.rpm` |
-| Arch Linux and compatible distributions | `sudo pacman -U ./luxbridge-1.3.0-1-any.pkg.tar.zst` |
+| Debian 13 or Ubuntu 24.04 and newer | `sudo apt install ./luxbridge_1.4.0-1_all.deb` |
+| Fedora | `sudo dnf install ./luxbridge-1.4.0-1.noarch.rpm` |
+| Arch Linux and compatible distributions | `sudo pacman -U ./luxbridge-1.4.0-1-any.pkg.tar.zst` |
 
 Start the service as your desktop user, then open **LuxBridge** from the application menu.
 
@@ -45,6 +45,21 @@ On a narrow screen the app uses one column. A wide window, such as the inner dis
 Turning off automatic brightness restores each monitor’s brightness from before automatic adjustment. Losing the connection holds the last brightness. Automatic brightness resumes after reconnection only if it was left enabled. Pairing uses TLS with a certificate fingerprint in the QR code and a device-specific key.
 
 Choose **Theme → Dark** in the Linux window menu. On Android, open the theme selector in the options section. Both apps can also follow the system theme.
+
+## Keep your pairing when updating or reinstalling
+
+On Android, install an update over the existing app using an APK signed with the same key. The update preserves the paired computer and app settings.
+
+Before uninstalling, tap **Save backup** (**Сохранить резервную копию**), choose a password of at least 12 characters, and save the encrypted `LuxBridge.lbx` file in Downloads. After reinstalling, tap **Restore from file** (**Восстановить из файла**), select that file and enter its password. This restores the computer, theme and screen-off option. For the connection to work, the original computer must still recognize that pairing. If the pairing was revoked or replaced on the computer, pair again.
+
+On Linux, install the newer package over the old one and restart the user service.
+
+```sh
+systemctl --user daemon-reload
+systemctl --user restart luxbridge.service
+```
+
+Keep the state directory `~/.local/state/luxbridge/` (or the equivalent under `XDG_STATE_HOME`). It holds the pairing, certificates, theme and monitor settings.
 
 ## Troubleshooting
 

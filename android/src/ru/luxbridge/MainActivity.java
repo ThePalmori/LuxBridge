@@ -2,6 +2,7 @@ package ru.luxbridge;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.appwidget.AppWidgetManager;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -16,12 +17,16 @@ import android.graphics.drawable.GradientDrawable;
 import android.hardware.Sensor;
 import android.hardware.SensorManager;
 import android.net.ConnectivityManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.InputFilter;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -35,13 +40,23 @@ import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.Arrays;
+import java.util.function.Consumer;
+
 public final class MainActivity extends Activity {
     private static final int SCAN = 15;
     private static final int CAMERA = 16;
+    private static final int SAVE_BACKUP = 21;
+    private static final int OPEN_BACKUP = 22;
     private TextView link, light, mode, pairingInfo;
     private EditText code;
     private Button scan, pair, connect, toggle;
     private Spinner themePicker;
+    private Button exportBackup, importBackup;
+    private byte[] backupToSave;
+    private boolean backupBusy;
     private boolean pairing;
     private final BroadcastReceiver changed = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { render(); }
@@ -60,6 +75,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state != null) backupToSave = state.getByteArray("encrypted_backup");
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(getColor(R.color.surface));
@@ -153,6 +169,10 @@ public final class MainActivity extends Activity {
         });
         add(options, themePicker, 4);
         add(options, action("Добавить виджет", this::pinWidget), 10);
+        exportBackup = action("Сохранить резервную копию", this::exportBackup);
+        importBackup = action("Восстановить из файла", this::pickBackup);
+        add(options, exportBackup, 14);
+        add(options, importBackup, 4);
         arrange(columns, overview, status, setup, options, false);
         viewport.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             int width = right - left;
@@ -171,6 +191,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("code", code.getText().toString());
+        if (backupToSave != null) state.putByteArray("encrypted_backup", backupToSave);
         super.onSaveInstanceState(state);
     }
 
@@ -248,9 +269,12 @@ public final class MainActivity extends Activity {
             pairingInfo.setText(paired ? "Компьютер сохранён. Новый код заменит сопряжение."
                     : "Откройте LuxBridge на компьютере и покажите QR-код.");
         }
-        themePicker.setEnabled(!pairing);
-        scan.setEnabled(!pairing);
-        pair.setEnabled(!pairing);
+        boolean ready = !pairing && !backupBusy;
+        themePicker.setEnabled(ready);
+        scan.setEnabled(ready);
+        pair.setEnabled(ready);
+        exportBackup.setEnabled(ready && paired);
+        importBackup.setEnabled(ready);
     }
 
     @Override public void onStart() {
@@ -282,6 +306,35 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == SCAN && result == RESULT_OK && data != null) pair(data.getStringExtra("code"));
+        if (request == SAVE_BACKUP) {
+            byte[] file = backupToSave;
+            backupToSave = null;
+            if (result == RESULT_OK && data != null && data.getData() != null && file != null) {
+                Uri uri = data.getData();
+                backupWork(() -> {
+                    try (OutputStream stream = getContentResolver().openOutputStream(uri, "wt")) {
+                        if (stream == null) throw new java.io.IOException();
+                        stream.write(file);
+                    }
+                }, () -> toast("Резервная копия сохранена"), "Не удалось записать файл");
+            }
+        }
+        if (request == OPEN_BACKUP && result == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            askBackupPassword(false, password -> backupWork(() -> {
+                try (InputStream stream = getContentResolver().openInputStream(uri)) {
+                    PairingBackup.importInto(Connection.prefs(this), stream, password);
+                } finally {
+                    Arrays.fill(password, (char) 0);
+                }
+            }, () -> {
+                startTransmission(LightService.REFRESH);
+                LuxWidget.refresh(this);
+                code.setText("");
+                recreate();
+                toast("Сопряжение восстановлено");
+            }, "Не удалось открыть копию. Проверьте пароль и файл."));
+        }
     }
 
     private void pair(String value) {
@@ -324,6 +377,101 @@ public final class MainActivity extends Activity {
                 });
             }
         }, "LuxBridge-Pair").start();
+    }
+
+    private void pickBackup() {
+        openDocument(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),
+                OPEN_BACKUP);
+    }
+
+    private void exportBackup() {
+        askBackupPassword(true, password -> backupWork(() -> {
+            try {
+                backupToSave = PairingBackup.exportFrom(Connection.prefs(this), password);
+            } finally {
+                Arrays.fill(password, (char) 0);
+            }
+        }, () -> openDocument(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "LuxBridge.lbx"), SAVE_BACKUP),
+                "Не удалось создать резервную копию"));
+    }
+
+    private void openDocument(Intent intent, int request) {
+        try {
+            startActivityForResult(intent, request);
+        } catch (android.content.ActivityNotFoundException error) {
+            toast("Системный выбор файлов недоступен");
+        }
+    }
+
+    private EditText passwordField(String hint) {
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(256)});
+        field.setHint(hint);
+        field.setSaveEnabled(false);
+        return field;
+    }
+
+    private void askBackupPassword(boolean export, Consumer<char[]> proceed) {
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(dp(24), 0, dp(24), 0);
+        EditText password = passwordField(export ? "Пароль, от 12 символов" : "Пароль резервной копии");
+        EditText repeat = passwordField("Повторите пароль");
+        add(fields, password, 0);
+        if (export) add(fields, repeat, 4);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(export ? "Защитить резервную копию" : "Восстановить сопряжение")
+                .setMessage(export ? "Запомните пароль и сохраните файл в папку «Загрузки»."
+                        : "Сопряжение и настройки будут заменены данными из файла.")
+                .setView(fields)
+                .setNegativeButton("Отмена", null).setPositiveButton("Продолжить", null).create();
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            if (password.length() < 12) {
+                password.setError("Введите не менее 12 символов");
+                return;
+            }
+            if (export && !TextUtils.equals(password.getText(), repeat.getText())) {
+                repeat.setError("Пароли не совпадают");
+                return;
+            }
+            char[] secret = new char[password.length()];
+            TextUtils.getChars(password.getText(), 0, password.length(), secret, 0);
+            dialog.dismiss();
+            proceed.accept(secret);
+        }));
+        dialog.setOnDismissListener(ignored -> {
+            password.getText().clear();
+            repeat.getText().clear();
+        });
+        dialog.show();
+    }
+
+    private interface BackupWork { void run() throws Exception; }
+
+    private void backupWork(BackupWork work, Runnable complete, String errorMessage) {
+        backupBusy = true;
+        render();
+        new Thread(() -> {
+            boolean succeeded;
+            try {
+                work.run();
+                succeeded = true;
+            } catch (Exception error) {
+                succeeded = false;
+            }
+            boolean result = succeeded;
+            runOnUiThread(() -> {
+                backupBusy = false;
+                if (isDestroyed()) return;
+                render();
+                if (result) complete.run();
+                else toast(errorMessage);
+            });
+        }, "LuxBridge-backup").start();
     }
 
     private void pinWidget() {
