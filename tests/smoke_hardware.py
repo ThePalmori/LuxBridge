@@ -1,4 +1,5 @@
-"""Exercise a temporary daemon with real ASUS VCP 0x10; restore its initial level."""
+"""Exercise a temporary daemon with a monitor’s VCP 0x10; restore its initial level."""
+import argparse
 import asyncio
 import os
 import re
@@ -12,11 +13,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "linux"))
 import daemon
 
 
-async def main():
-    display = next(display for display in daemon.detect().values() if display.name == "ASUS VW171")
+async def main(connector):
+    display = next((display for display in daemon.detect().values() if display.connector == connector), None)
+    if display is None or display.ambiguous:
+        raise SystemExit("Choose an attached display with a unique EDID using --connector.")
     await daemon.probe(display)
     original = display.raw
-    print(f"ASUS before test: {original}/{display.maximum}", flush=True)
+    print(f"{display.name} before test: {original}/{display.maximum}", flush=True)
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
@@ -53,7 +56,7 @@ async def main():
             reader, writer = await asyncio.open_connection("127.0.0.1", 42864, ssl=tls)
             await exchange(reader, writer, {"op": "hello", "key": paired["key"]})
             await asyncio.sleep(2)
-            target = 92 if original > 70 else 76
+            target = 92 if display.brightness > 70 else 76
             manual = await local(op="brightness", id=display.id, value=target)
             assert next(d for d in manual["displays"] if d["id"] == display.id)["brightness"] == target
             await daemon.probe(display)
@@ -86,4 +89,6 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description="Exercise hardware brightness and restore the original level.")
+    parser.add_argument("--connector", required=True, help="DRM connector name, as shown in the desktop app")
+    asyncio.run(main(parser.parse_args().connector))

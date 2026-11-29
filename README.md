@@ -12,7 +12,7 @@ Download the Android APK and the Linux package for your distribution from [GitHu
 | --- | --- |
 | Debian 13 or Ubuntu 24.04 and newer | `sudo apt install ./luxbridge_1.2.0-1_all.deb` |
 | Fedora | `sudo dnf install ./luxbridge-1.2.0-1.noarch.rpm` |
-| Arch Linux or CachyOS | `sudo pacman -U ./luxbridge-1.2.0-1-any.pkg.tar.zst` |
+| Arch Linux and compatible distributions | `sudo pacman -U ./luxbridge-1.2.0-1-any.pkg.tar.zst` |
 
 Start the service as your desktop user, then open **LuxBridge** from the application menu.
 
@@ -46,10 +46,10 @@ Turning off automatic brightness or losing the connection holds the last brightn
 
 ## Troubleshooting
 
-- Run `ddcutil detect` as your desktop user. Enable DDC/CI in the monitor’s own menu if available. A direct video cable can help when an adapter forwards display identification but drops control commands. Both ASUS VW171 on DP and Hisense 24N3Q on HDMI at 144 Hz have been tested.
+- Run `ddcutil detect` as your desktop user. Enable DDC/CI in the monitor’s own menu if available. A direct video cable can help when an adapter forwards display identification but drops control commands.
 - If the phone cannot reach the PC, check that the VPN allows a route to the PC's LAN address, that guest Wi-Fi is not isolating clients, and that the PC accepts inbound TCP `42861` from the home subnet. Keep the firewall rule scoped to that subnet and interface.
-- On Samsung, if One UI repeatedly suspends transmission, check the app’s background battery settings. LuxBridge offers a screen-off mode for non-wakeup sensors, which may increase battery use. After a reboot or force-stop on Android, open LuxBridge and tap **Connect** (**Подключиться**).
-- Check the user service with `systemctl --user status luxbridge.service` and `journalctl --user -u luxbridge.service`. For manual installation, build instructions and implementation details, see the [Russian guide](README.ru.md) or **Build from source** below.
+- If Android repeatedly suspends transmission, check the app’s background battery settings. LuxBridge offers a screen-off mode for non-wakeup sensors, which may increase battery use. After a reboot or force-stop on Android, open LuxBridge and tap **Connect** (**Подключиться**).
+- Check the user service with `systemctl --user status luxbridge.service` and `journalctl --user -u luxbridge.service`.
 
 ## Build from source
 
