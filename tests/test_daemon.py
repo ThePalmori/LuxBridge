@@ -35,7 +35,7 @@ class LightTest(unittest.TestCase):
 class AddressTest(unittest.TestCase):
     def test_pairing_uses_lan_addresses_and_omits_tunnel_interfaces(self):
         interfaces = [
-            {"ifname": "tun0", "link_type": "none", "addr_info": [{"scope": "global", "local": "172.19.0.1"}]},
+            {"ifname": "tun0", "link_type": "none", "addr_info": [{"scope": "global", "local": "10.20.30.1"}]},
             {"ifname": "tap0", "link_type": "ether", "linkinfo": {"info_kind": "tun"},
              "addr_info": [{"scope": "global", "local": "172.20.0.1"}]},
             {"ifname": "eth0", "link_type": "ether", "addr_info": [{"scope": "global", "local": "192.168.0.10"}]},
