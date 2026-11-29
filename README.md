@@ -2,6 +2,9 @@
 
 [Русская инструкция](README.ru.md) · [Downloads](https://github.com/ThePalmori/LuxBridge/releases/latest)
 
+Danation: https://www.donationalerts.com/r/thepalmori
+For bag report: thepalmoribags@gmail.com
+
 LuxBridge uses the ambient-light sensor of an Android phone to adjust external monitor brightness over your local Wi-Fi. The Linux service sends hardware brightness commands over DDC/CI. The GTK application shows the current light level, the phone connection, and per-monitor brightness controls.
 
 ## Install
