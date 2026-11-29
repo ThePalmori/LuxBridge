@@ -1,0 +1,17 @@
+[Unit]
+Description=LuxBridge ambient brightness controller
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/.local/lib/luxbridge/daemon.py
+Restart=on-failure
+RestartSec=3s
+RuntimeDirectory=luxbridge
+RuntimeDirectoryMode=0700
+StateDirectory=luxbridge
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,15 @@
+# Maintainer: LuxBridge contributors
+pkgname=luxbridge
+pkgver=1.2.0
+pkgrel=1
+pkgdesc='Adjust external monitor brightness using an Android ambient-light sensor'
+arch=('any')
+url='https://github.com/ThePalmori/LuxBridge'
+license=('custom:LicenseRef-LuxBridge')
+depends=('python>=3.10' 'python-gobject' 'gtk4' 'libadwaita>=1.5' 'ddcutil' 'openssl' 'iproute2' 'qrencode' 'systemd')
+
+# Build from a local copy of the project source.
+package() {
+    bash "$startdir/packaging/stage-linux.sh" "$pkgdir"
+    install -Dm644 "$startdir/NOTICE" "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
+}

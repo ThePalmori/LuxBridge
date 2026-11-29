@@ -1,0 +1,7 @@
+LuxBridge
+Copyright (c) 2026 ThePalmori and LuxBridge contributors.
+
+This release makes the project source and installable packages available.
+The original project code has no separate open-source license attached.
+The Android application includes ZXing Core 3.5.3 under Apache-2.0.
+See android/assets/licenses/zxing/LICENSE and NOTICE for its license and attribution.

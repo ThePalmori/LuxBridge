@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=LuxBridge
+Comment=Автояркость мониторов по датчику телефона
+Exec=luxbridge
+Icon=display-brightness-symbolic
+Terminal=false
+Categories=Settings;HardwareSettings;
