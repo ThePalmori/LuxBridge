@@ -2,6 +2,9 @@
 
 [English guide](README.md) · [Скачать](https://github.com/ThePalmori/LuxBridge/releases/latest)
 
+Поддержать проект: https://www.donationalerts.com/r/thepalmori
+Почта для багов: thepalmoribags@gmail.com
+
 LuxBridge регулирует яркость внешних мониторов по датчику освещённости Android-устройства. Приложения обмениваются показаниями по локальной сети. Служба Linux управляет аппаратной яркостью через DDC/CI.
 
 ## Установка
