@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.Sensor;
@@ -21,11 +22,13 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -38,10 +41,22 @@ public final class MainActivity extends Activity {
     private TextView link, light, mode, pairingInfo;
     private EditText code;
     private Button scan, pair, connect, toggle;
+    private Spinner themePicker;
     private boolean pairing;
     private final BroadcastReceiver changed = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { render(); }
     };
+
+    @Override protected void attachBaseContext(Context base) {
+        String theme = Connection.prefs(base).getString("theme", "system");
+        if (!"system".equals(theme)) {
+            Configuration config = new Configuration();
+            config.uiMode = (base.getResources().getConfiguration().uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
+                    | ("dark".equals(theme) ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
+            base = base.createConfigurationContext(config);
+        }
+        super.attachBaseContext(base);
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -119,6 +134,24 @@ public final class MainActivity extends Activity {
             add(options, text(sensor == null ? "Системный датчик освещённости недоступен" : "Датчик поддерживает пробуждение",
                     14, false, R.color.muted), 0);
         }
+        add(options, text("Тема", 15, true, R.color.ink), 14);
+        themePicker = new Spinner(this, Spinner.MODE_DROPDOWN);
+        String[] themes = {"system", "light", "dark"};
+        ArrayAdapter<String> themeAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
+                new String[]{"Системная", "Светлая", "Тёмная"});
+        themeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        themePicker.setAdapter(themeAdapter);
+        String selected = Connection.prefs(this).getString("theme", "system");
+        themePicker.setSelection(java.util.Arrays.asList(themes).indexOf(selected));
+        themePicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View selectedView, int index, long id) {
+                if (themes[index].equals(Connection.prefs(MainActivity.this).getString("theme", "system"))) return;
+                Connection.prefs(MainActivity.this).edit().putString("theme", themes[index]).apply();
+                recreate();
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
+        add(options, themePicker, 4);
         add(options, action("Добавить виджет", this::pinWidget), 10);
         arrange(columns, overview, status, setup, options, false);
         viewport.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -215,6 +248,7 @@ public final class MainActivity extends Activity {
             pairingInfo.setText(paired ? "Компьютер сохранён. Новый код заменит сопряжение."
                     : "Откройте LuxBridge на компьютере и покажите QR-код.");
         }
+        themePicker.setEnabled(!pairing);
         scan.setEnabled(!pairing);
         pair.setEnabled(!pairing);
     }

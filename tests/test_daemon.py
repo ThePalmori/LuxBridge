@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "linux"))
 import daemon
@@ -43,6 +43,46 @@ class AddressTest(unittest.TestCase):
         with patch.object(daemon.subprocess, "run") as run:
             run.return_value.stdout = json.dumps(interfaces)
             self.assertEqual(daemon.addresses(), ["192.168.0.10"])
+
+
+class RestoreTest(unittest.IsolatedAsyncioTestCase):
+    async def test_hold_on_disconnect_and_restore_after_restart(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            control = daemon.Controller(root, "pin", 0)
+            display = daemon.Display("test", "Test monitor", "connector", "edid", raw=100, maximum=100,
+                                     error="", probe_at=daemon.elapsed() + 120)
+            control.displays[display.id] = display
+            await control.mode(True)
+            control.sample(10)
+            control.sample(10)
+            control.sample(10)
+
+            async def write(monitor, raw):
+                monitor.raw = raw
+
+            with patch.object(daemon, "probe", AsyncMock()), patch.object(daemon, "write_raw", side_effect=write):
+                await control.update_brightness(display, daemon.elapsed())
+                self.assertLess(display.raw, 100)
+                adjusted = display.raw
+                control.reset_link()
+                await control.update_brightness(display, daemon.elapsed())
+                self.assertEqual(display.raw, adjusted)
+
+                restarted = daemon.Controller(root, "pin", 0)
+                restarted.displays[display.id] = display
+                await restarted.mode(False)
+                self.assertTrue(restarted.status(True)["restoring"])
+                await restarted.update_brightness(display, daemon.elapsed())
+                self.assertEqual(display.raw, 100)
+                self.assertFalse(restarted.status(True)["restoring"])
+
+    async def test_theme_is_persisted(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            control = daemon.Controller(root, "pin", 0)
+            self.assertEqual((await control.desktop({"op": "theme", "theme": "dark"}))["theme"], "dark")
+            self.assertEqual(daemon.Controller(root, "pin", 0).status(True)["theme"], "dark")
 
 
 class ProtocolTest(unittest.IsolatedAsyncioTestCase):

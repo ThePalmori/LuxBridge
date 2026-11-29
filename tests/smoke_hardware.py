@@ -56,7 +56,7 @@ async def main(connector):
             reader, writer = await asyncio.open_connection("127.0.0.1", 42864, ssl=tls)
             await exchange(reader, writer, {"op": "hello", "key": paired["key"]})
             await asyncio.sleep(2)
-            target = 92 if display.brightness > 70 else 76
+            target = max(12, display.brightness)
             manual = await local(op="brightness", id=display.id, value=target)
             assert next(d for d in manual["displays"] if d["id"] == display.id)["brightness"] == target
             await daemon.probe(display)
@@ -69,16 +69,16 @@ async def main(connector):
                 result = await exchange(reader, writer, {"op": "sample", "lux": 25})
             assert result["active"]
             await asyncio.sleep(1.5)
-            await local(op="mode", auto=False)
             await daemon.probe(display)
-            stopped = display.brightness
-            assert goal < stopped < target, (goal, stopped, target)
+            adjusted = display.brightness
+            assert goal < adjusted < target, (goal, adjusted, target)
+            await local(op="mode", auto=False)
             writer.close()
             await writer.wait_closed()
             await asyncio.sleep(2)
             await daemon.probe(display)
-            assert display.brightness == stopped
-            print(f"Automatic stepped down to {stopped}%, then stayed there after manual OFF and disconnect", flush=True)
+            assert display.brightness == target
+            print(f"Automatic stepped down to {adjusted}%, then manual OFF restored {target}%", flush=True)
         finally:
             proc.terminate()
             proc.wait(timeout=8)

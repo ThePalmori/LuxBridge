@@ -90,7 +90,8 @@ class MonitorCard:
         self.group.set_description(display["connector"])
         current = display["brightness"]
         error = display["error"]
-        self.brightness.set_subtitle(error or f"Сейчас {current}%")
+        self.brightness.set_subtitle(error or ("Восстанавливаем прежнюю яркость"
+                                               if display.get("restoring") else f"Сейчас {current}%"))
         cfg = display["settings"]
         if cfg != self.config:
             self.config = cfg
@@ -222,6 +223,16 @@ class App(Adw.Application):
         menu = Gio.Menu()
         menu.append("Проверить мониторы", "app.scan")
         menu.append("Забыть телефон", "app.forget")
+        themes = Gio.Menu()
+        for key, label in (("system", "Системная"), ("light", "Светлая"), ("dark", "Тёмная")):
+            item = Gio.MenuItem.new(label, None)
+            item.set_action_and_target_value("app.theme", GLib.Variant.new_string(key))
+            themes.append_item(item)
+        menu.append_submenu("Тема", themes)
+        self.theme_action = Gio.SimpleAction.new_stateful(
+            "theme", GLib.VariantType.new("s"), GLib.Variant.new_string("system"))
+        self.theme_action.connect("activate", self.change_theme)
+        self.add_action(self.theme_action)
         for name, callback in (("scan", self.scan), ("forget", self.forget)):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", callback)
@@ -284,6 +295,11 @@ class App(Adw.Application):
         self.overlay.add_toast(Adw.Toast.new(message))
 
     def render(self, data):
+        theme = data.get("theme", "system")
+        schemes = {"system": Adw.ColorScheme.DEFAULT, "light": Adw.ColorScheme.FORCE_LIGHT,
+                   "dark": Adw.ColorScheme.FORCE_DARK}
+        self.get_style_manager().set_color_scheme(schemes.get(theme, Adw.ColorScheme.DEFAULT))
+        self.theme_action.set_state(GLib.Variant.new_string(theme))
         self.loading = True
         self.mode.set_sensitive(True)
         self.pair.set_sensitive(True)
@@ -294,7 +310,8 @@ class App(Adw.Application):
         self.lux.set_subtitle("—" if data["lux"] is None else f'{data["lux"]:g} лк')
         self.mode.set_subtitle(
             "Регулировка активна" if data["active"] else
-            "Пауза · ожидание показаний датчика" if data["auto"] else "Яркость сохраняется")
+            "Пауза · ожидание показаний датчика" if data["auto"] else
+            "Восстанавливаем прежнюю яркость" if data.get("restoring") else "Ручной режим")
         self.paired = data["paired"]
         pairing_revision = data["pairing_revision"]
         if self.paired and self.pairing_revision is not None and pairing_revision != self.pairing_revision:
@@ -330,6 +347,9 @@ class App(Adw.Application):
                 else:
                     self.periodic()
             self.call({"op": "mode", "auto": self.mode.get_active()}, complete, failed=lambda _: complete())
+
+    def change_theme(self, _, value):
+        self.call({"op": "theme", "theme": value.get_string()}, self.render)
 
     def scan(self, *_):
         self.call({"op": "scan"}, lambda _: self.toast("Проверяем DDC/CI"))

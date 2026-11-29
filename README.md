@@ -10,9 +10,9 @@ Download the Android APK and the Linux package for your distribution from [GitHu
 
 | Distribution | Install |
 | --- | --- |
-| Debian 13 or Ubuntu 24.04 and newer | `sudo apt install ./luxbridge_1.2.0-1_all.deb` |
-| Fedora | `sudo dnf install ./luxbridge-1.2.0-1.noarch.rpm` |
-| Arch Linux and compatible distributions | `sudo pacman -U ./luxbridge-1.2.0-1-any.pkg.tar.zst` |
+| Debian 13 or Ubuntu 24.04 and newer | `sudo apt install ./luxbridge_1.3.0-1_all.deb` |
+| Fedora | `sudo dnf install ./luxbridge-1.3.0-1.noarch.rpm` |
+| Arch Linux and compatible distributions | `sudo pacman -U ./luxbridge-1.3.0-1-any.pkg.tar.zst` |
 
 Start the service as your desktop user, then open **LuxBridge** from the application menu.
 
@@ -42,7 +42,9 @@ A manual launcher at `~/.local/bin/luxbridge` may take precedence over the syste
 
 On a narrow screen the app uses one column. A wide window, such as the inner display of a foldable, shows status and options beside pairing. The phone keeps its pairing when the layout changes. The current interface labels are in Russian.
 
-Turning off automatic brightness or losing the connection holds the last brightness. Automatic brightness resumes after reconnection only if it was left enabled. Pairing uses TLS with a certificate fingerprint in the QR code and a device-specific key.
+Turning off automatic brightness restores each monitor’s brightness from before automatic adjustment. Losing the connection holds the last brightness. Automatic brightness resumes after reconnection only if it was left enabled. Pairing uses TLS with a certificate fingerprint in the QR code and a device-specific key.
+
+Choose **Theme → Dark** in the Linux window menu. On Android, open the theme selector in the options section. Both apps can also follow the system theme.
 
 ## Troubleshooting
 

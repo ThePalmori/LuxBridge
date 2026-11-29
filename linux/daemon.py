@@ -223,6 +223,7 @@ class Controller:
         self.config = read_json(self.file)
         self.config.setdefault("displays", {})
         self.config.setdefault("auto", False)
+        self.manual_levels = self.config.setdefault("manual_levels", {})
         self.fingerprint, self.port = fingerprint, port
         self.displays = {}
         self.workers = {}
@@ -256,13 +257,16 @@ class Controller:
         reply = {"ok": True, "auto": self.config["auto"], "connected": self.live(),
                  "active": self.auto_active(), "lux": self.lux if self.fresh() else None}
         if desktop:
+            reply["theme"] = self.config.get("theme", "system")
+            reply["restoring"] = any(level["restore"] for level in self.manual_levels.values())
             reply["paired"] = bool(self.config.get("device_key"))
             reply["pairing_revision"] = self.config.get("pairing_revision", 0)
             reply["mode_revision"] = self.config.get("mode_revision", 0)
             reply["displays"] = [
                 {**{key: value for key, value in asdict(display).items()
                     if key not in {"edid", "probe_at", "raw", "maximum"}},
-                 "brightness": display.brightness, "settings": self.settings(display.id)}
+                 "brightness": display.brightness, "settings": self.settings(display.id),
+                 "restoring": self.manual_levels.get(display.id, {}).get("restore", False)}
                 for display in self.displays.values() if display.present
             ]
         return reply
@@ -294,12 +298,46 @@ class Controller:
         if self.config["auto"] != enabled:
             self.config["auto"] = enabled
             self.config["mode_revision"] = self.config.get("mode_revision", 0) + 1
+            if not enabled:
+                for level in self.manual_levels.values():
+                    level["restore"] = True
+                for display_id in self.manual_levels.keys() & self.displays.keys():
+                    self.displays[display_id].probe_at = 0
             self.save()
-        if not enabled:
-            # Wait for DDC commands already sent to monitors before acknowledging.
-            for lock in tuple(self.locks.values()):
-                async with lock:
-                    pass
+
+    async def update_brightness(self, display, now):
+        probed = now >= display.probe_at
+        if probed:
+            await probe(display)
+            display.probe_at = elapsed() + 35
+        if display.error:
+            return
+        cfg = self.settings(display.id)
+        level = self.manual_levels.get(display.id)
+        if level and level["restore"]:
+            await write_raw(display, round(display.maximum * level["raw"] / level["maximum"]))
+            del self.manual_levels[display.id]
+            self.save()
+            return
+        if not (self.config["auto"] and cfg["auto"]):
+            return
+        if level is None:
+            if not probed:
+                await probe(display)
+                if not self.config["auto"]:
+                    return
+            self.manual_levels[display.id] = {"raw": display.raw, "maximum": display.maximum, "restore": False}
+            self.save()
+
+        if not self.auto_active():
+            return
+        target = self.light.target(cfg["min"], cfg["max"])
+        delta = target - display.brightness
+        if abs(delta) >= 2 or (delta and target in {cfg["min"], cfg["max"]}):
+            target_raw = round(display.maximum * target / 100)
+            step = max(1, round(display.maximum * 0.03))
+            raw_delta = target_raw - display.raw
+            await write_raw(display, display.raw + max(-step, min(step, raw_delta)))
 
     async def discover(self):
         while True:
@@ -331,19 +369,7 @@ class Controller:
             now = elapsed()
             async with self.locks[display.id]:
                 try:
-                    if now >= display.probe_at:
-                        await probe(display)
-                        display.probe_at = elapsed() + 35
-                    cfg = self.settings(display.id)
-                    if self.auto_active() and cfg["auto"] and not display.error:
-                        target = self.light.target(cfg["min"], cfg["max"])
-                        current = display.brightness
-                        delta = target - current
-                        if abs(delta) >= 2 or (delta and target in {cfg["min"], cfg["max"]}):
-                            target_raw = round(display.maximum * target / 100)
-                            step = max(1, round(display.maximum * 0.03))
-                            raw_delta = target_raw - display.raw
-                            await write_raw(display, display.raw + max(-step, min(step, raw_delta)))
+                    await self.update_brightness(display, now)
                 except (OSError, TimeoutError, ValueError) as error:
                     self.ddc_error(display, error)
 
@@ -357,6 +383,12 @@ class Controller:
             return self.status(True)
         if action == "mode":
             await self.mode(request.get("auto"))
+        elif action == "theme":
+            theme = request.get("theme")
+            if theme not in ("system", "light", "dark"):
+                raise ValueError("Некорректная тема")
+            self.config["theme"] = theme
+            self.save()
         elif action == "scan":
             for display in self.displays.values():
                 display.probe_at = 0
@@ -392,6 +424,9 @@ class Controller:
                     raise ValueError("Минимум должен быть не выше максимума")
                 async with self.locks[display.id]:
                     self.config["displays"][display.id] = {"min": low, "max": high, "auto": auto}
+                    if not auto and display.id in self.manual_levels:
+                        self.manual_levels[display.id]["restore"] = True
+                        display.probe_at = 0
                     self.save()
             else:
                 value = percentage(request.get("value"))
@@ -402,6 +437,8 @@ class Controller:
                         raise ValueError(display.error)
                     try:
                         await write_raw(display, round(display.maximum * value / 100))
+                        if self.manual_levels.pop(display.id, None) is not None:
+                            self.save()
                     except (OSError, TimeoutError) as error:
                         self.ddc_error(display, error)
                         raise ValueError(display.error) from error
