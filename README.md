@@ -1,5 +1,7 @@
 # LuxBridge
 
+> I’m actively working on the next LuxBridge update.
+
 [Русская инструкция](README.ru.md) · [Downloads](https://github.com/ThePalmori/LuxBridge/releases/latest)
 
 Danation: https://www.donationalerts.com/r/thepalmori

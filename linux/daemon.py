@@ -114,7 +114,7 @@ class Light:
         if self.filtered is None:
             self.filtered = value
         else:
-            self.filtered += (1 - math.exp(-(now - self.updated) / 4)) * (value - self.filtered)
+            self.filtered += (1 - math.exp(-(now - self.updated) / 1.5)) * (value - self.filtered)
         self.updated = now
 
     def target(self, low, high, phone=None):
@@ -341,7 +341,7 @@ class Controller:
         delta = target - display.brightness
         if abs(delta) >= 2 or (delta and target in {cfg["min"], cfg["max"]}):
             target_raw = round(display.maximum * target / 100)
-            step = max(1, round(display.maximum * 0.06))
+            step = max(1, round(display.maximum * 0.15))
             raw_delta = target_raw - display.raw
             await write_raw(display, display.raw + max(-step, min(step, raw_delta)))
 
