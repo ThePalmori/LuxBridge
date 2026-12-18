@@ -20,6 +20,7 @@ from pathlib import Path
 from statistics import median
 
 APP = "luxbridge"
+ACCENT_CHOICES = ("blue", "violet", "teal", "amber", "system")
 PORT = 42861
 LEASE = 28
 PAIR_TTL = 180
@@ -260,6 +261,7 @@ class Controller:
                  "active": self.auto_active(), "lux": self.lux if self.fresh() else None}
         if desktop:
             reply["theme"] = self.config.get("theme", "system")
+            reply["accent"] = self.config.get("accent", "blue")
             reply["restoring"] = any(level["restore"] for level in self.manual_levels.values())
             reply["paired"] = bool(self.config.get("device_key"))
             reply["pairing_revision"] = self.config.get("pairing_revision", 0)
@@ -394,6 +396,12 @@ class Controller:
             if theme not in ("system", "light", "dark"):
                 raise ValueError("Некорректная тема")
             self.config["theme"] = theme
+            self.save()
+        elif action == "accent":
+            accent = request.get("accent")
+            if accent not in ACCENT_CHOICES:
+                raise ValueError("Некорректный акцентный цвет")
+            self.config["accent"] = accent
             self.save()
         elif action == "scan":
             for display in self.displays.values():

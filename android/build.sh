@@ -50,4 +50,4 @@ keydir="${XDG_DATA_HOME:-$HOME/.local/share}/luxbridge-signing"
 "$tools/apksigner" sign --ks "$keydir/release.p12" --ks-key-alias luxbridge \
   --ks-pass "file:$keydir/password" --out "$work/LuxBridge.apk" "$work/aligned.apk"
 "$tools/apksigner" verify --verbose "$work/LuxBridge.apk"
-install -m644 "$work/LuxBridge.apk" ../dist/LuxBridge.apk
+install -Dm644 "$work/LuxBridge.apk" "${LUXBRIDGE_APK_OUTPUT:-../dist/LuxBridge.apk}"

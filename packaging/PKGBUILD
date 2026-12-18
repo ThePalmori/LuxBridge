@@ -1,6 +1,6 @@
 # Maintainer: LuxBridge contributors
 pkgname=luxbridge
-pkgver=1.4.1
+pkgver=1.5.0
 pkgrel=1
 pkgdesc='Adjust external monitor brightness using an Android ambient-light sensor'
 arch=('any')

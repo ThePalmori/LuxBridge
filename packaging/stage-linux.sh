@@ -6,6 +6,7 @@ unit_dir=${2:-/usr/lib/systemd/user}
 install -Dm644 linux/daemon.py "$root/usr/lib/luxbridge/daemon.py"
 install -Dm644 linux/gui.py "$root/usr/lib/luxbridge/gui.py"
 install -Dm644 linux/ru.luxbridge.Desktop.desktop "$root/usr/share/applications/ru.luxbridge.Desktop.desktop"
+install -Dm644 linux/ru.luxbridge.Desktop.png "$root/usr/share/icons/hicolor/128x128/apps/ru.luxbridge.Desktop.png"
 install -Dm644 README.md "$root/usr/share/doc/luxbridge/README.md"
 install -Dm644 README.ru.md "$root/usr/share/doc/luxbridge/README.ru.md"
 install -Dm644 NOTICE "$root/usr/share/doc/luxbridge/NOTICE"

@@ -12,8 +12,10 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.hardware.Sensor;
 import android.hardware.SensorManager;
 import android.net.ConnectivityManager;
@@ -31,6 +33,7 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -50,10 +53,22 @@ public final class MainActivity extends Activity {
     private static final int CAMERA = 16;
     private static final int SAVE_BACKUP = 21;
     private static final int OPEN_BACKUP = 22;
-    private TextView link, light, mode, pairingInfo;
+    private static final int OVERVIEW = 0;
+    private static final int CONNECTION = 1;
+    private static final int SETTINGS = 2;
+    private ScrollView scroll;
+    private LinearLayout page, pairingForm;
+    private LinearLayout[] screens;
+    private Button[] navigation;
+    private int screen = OVERVIEW;
+    private boolean replacing, enteringCode;
+    private String pairingError;
+    private TextView link, light, mode, pairingInfo, pairedInfo;
     private EditText code;
-    private Button scan, pair, connect, toggle;
-    private Spinner themePicker;
+    private Button scan, pair, connect, toggle, replace, codeOption;
+    private Spinner themePicker, accentPicker;
+    private AccentPalette accent;
+    private boolean night;
     private Button exportBackup, importBackup;
     private byte[] backupToSave;
     private boolean backupBusy;
@@ -76,142 +91,274 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         if (state != null) backupToSave = state.getByteArray("encrypted_backup");
-        ScrollView scroll = new ScrollView(this);
+        accent = AccentPalette.fromKey(Connection.prefs(this).getString("accent", "blue"));
+        night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        LinearLayout shell = column();
+        shell.setBackgroundColor(getColor(R.color.surface));
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(20), dp(12), dp(20), dp(12));
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.ic_lux);
+        header.addView(mark, new LinearLayout.LayoutParams(dp(26), dp(26)));
+        TextView name = text("LuxBridge", 23, true, R.color.ink);
+        LinearLayout.LayoutParams nameLayout = new LinearLayout.LayoutParams(-2, -2);
+        nameLayout.setMarginStart(dp(10));
+        header.addView(name, nameLayout);
+        shell.addView(header, new LinearLayout.LayoutParams(-1, -2));
+
+        scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(getColor(R.color.surface));
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(22), dp(20), dp(22), dp(24));
+        scroll.setClipToPadding(false);
+        page = column();
+        page.setPadding(dp(20), dp(6), dp(20), dp(24));
         FrameLayout viewport = new FrameLayout(this);
         viewport.addView(page, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
         scroll.addView(viewport);
+        shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        screens = new LinearLayout[]{overview(), connection(state), preferences()};
+        navigation = new Button[screens.length];
+        LinearLayout nav = new LinearLayout(this);
+        nav.setGravity(Gravity.CENTER);
+        nav.setPadding(dp(10), dp(7), dp(10), dp(8));
+        nav.setBackgroundColor(getColor(R.color.card));
+        String[] labels = {"Обзор", "Связь", "Настройки"};
+        for (int i = 0; i < labels.length; i++) {
+            int destination = i;
+            navigation[i] = action(labels[i], () -> showScreen(destination), false);
+            LinearLayout.LayoutParams tab = new LinearLayout.LayoutParams(0, -2, 1);
+            tab.setMargins(dp(2), 0, dp(2), 0);
+            nav.addView(navigation[i], tab);
+        }
+        shell.addView(nav, new LinearLayout.LayoutParams(-1, -2));
+
         if (Build.VERSION.SDK_INT >= 30) {
-            scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            shell.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
                         | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
                 return insets;
             });
         }
-        setContentView(scroll);
-        add(page, text("LuxBridge", 34, true, R.color.ink), 12);
-
-        LinearLayout status = card();
-        link = text("", 15, false, R.color.muted);
-        light = text("", 30, true, R.color.ink);
-        mode = text("", 15, true, R.color.ink);
-        add(status, link, 0);
-        add(status, light, 8);
-        add(status, mode, 6);
-        toggle = action("Включить автояркость", () -> service(LightService.TOGGLE));
-        add(status, toggle, 12);
-        connect = action("Подключиться", () -> {
-            if ("Передача остановлена".equals(LightService.status().detail)) startTransmission(null);
-            else stopService(new Intent(this, LightService.class));
+        setContentView(shell);
+        viewport.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int width = right - left;
+            if (width <= 0 || (width == oldRight - oldLeft && page.getLayoutParams().width > 0)) return;
+            int contentWidth = Math.min(width, dp(880));
+            if (page.getLayoutParams().width != contentWidth) {
+                page.setLayoutParams(new FrameLayout.LayoutParams(contentWidth, -2, Gravity.CENTER_HORIZONTAL));
+            }
+            arrangeOverview(contentWidth >= dp(620));
         });
-        add(status, connect, 6);
-        LinearLayout columns = new LinearLayout(this);
-        LinearLayout overview = new LinearLayout(this);
-        overview.setOrientation(LinearLayout.VERTICAL);
-        add(page, columns, 4);
+        if (state != null) {
+            replacing = state.getBoolean("replacing");
+            enteringCode = state.getBoolean("entering_code");
+        }
+        showScreen(state == null ? OVERVIEW : state.getInt("screen", OVERVIEW));
+        render();
+    }
 
+    private LinearLayout overview() {
+        LinearLayout view = column();
+        LinearLayout readings = card(accent.tint(getColor(R.color.surface), night, 0.18f));
+        add(readings, text("Освещённость", 16, true, R.color.ink), 0);
+        light = text("— лк", 48, true, R.color.ink);
+        add(readings, light, 12);
+        link = text("", 14, false, R.color.muted);
+        add(readings, link, 6);
+        LinearLayout controls = card();
+        add(controls, text("Автояркость компьютера", 19, true, R.color.ink), 0);
+        mode = text("", 14, false, R.color.muted);
+        add(controls, mode, 6);
+        toggle = action("Включить автояркость", () -> service(LightService.TOGGLE), true);
+        add(controls, toggle, 16);
+        connect = action("Подключиться", () -> {
+            if (!Connection.prefs(this).contains("key")) {
+                showScreen(CONNECTION);
+            } else if ("Передача остановлена".equals(LightService.status().detail)) {
+                startTransmission(null);
+            } else {
+                stopService(new Intent(this, LightService.class));
+            }
+        }, false);
+        add(controls, connect, 8);
+        add(view, readings, 0);
+        add(view, controls, 12);
+        return view;
+    }
+
+    private LinearLayout connection(Bundle state) {
+        LinearLayout view = column();
         LinearLayout setup = card();
-        add(setup, text("Сопряжение", 20, true, R.color.ink), 0);
-        pairingInfo = text("Откройте LuxBridge на компьютере и покажите QR-код.", 14, false, R.color.muted);
-        add(setup, pairingInfo, 8);
-        scan = action("Сканировать QR-код", this::openScanner);
-        add(setup, scan, 10);
+        add(setup, text("Подключение компьютера", 21, true, R.color.ink), 0);
+        pairedInfo = text("Компьютер сохранён", 15, false, R.color.muted);
+        add(setup, pairedInfo, 6);
+        replace = action("Заменить компьютер", () -> {
+            replacing = !replacing;
+            pairingError = null;
+            render();
+        }, false);
+        add(setup, replace, 10);
+
+        pairingForm = column();
+        pairingInfo = text("", 15, false, R.color.muted);
+        add(pairingForm, pairingInfo, 0);
+        scan = action("Сканировать QR-код", this::openScanner, true);
+        add(pairingForm, scan, 14);
+        codeOption = action("Ввести код вручную", () -> {
+            enteringCode = !enteringCode;
+            render();
+        }, false);
+        add(pairingForm, codeOption, 6);
         code = new EditText(this);
-        code.setHint("Или вставьте код");
+        code.setHint("Код с компьютера");
         code.setTextSize(15);
         code.setSingleLine(true);
         code.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        add(setup, code, 6);
-        pair = action("Подключить по коду", () -> pair(code.getText().toString().trim()));
-        add(setup, pair, 6);
         if (state != null) code.setText(state.getString("code", ""));
+        add(pairingForm, code, 10);
+        pair = action("Подключить по коду", () -> pair(code.getText().toString().trim()), true);
+        add(pairingForm, pair, 4);
+        add(setup, pairingForm, 8);
+        add(view, setup, 0);
+        return view;
+    }
 
+    private LinearLayout preferences() {
+        LinearLayout view = column();
         LinearLayout options = card();
+        add(options, text("Оформление", 19, true, R.color.ink), 0);
+        themePicker = appearancePicker("Тема приложения", "theme", "system",
+                new String[]{"system", "light", "dark"}, new String[]{"Системная тема", "Светлая тема", "Тёмная тема"});
+        add(options, themePicker, 4);
+        add(options, text("Акцентный цвет", 15, true, R.color.ink), 10);
+        AccentPalette[] palettes = AccentPalette.values();
+        String[] keys = new String[palettes.length];
+        String[] labels = new String[palettes.length];
+        for (int i = 0; i < palettes.length; i++) {
+            keys[i] = palettes[i].key;
+            labels[i] = palettes[i].label;
+        }
+        accentPicker = appearancePicker("Акцентный цвет", "accent", "blue", keys, labels);
+        add(options, accentPicker, 4);
+        add(view, options, 0);
+
+        LinearLayout background = card();
+        add(background, text("Датчик и виджет", 19, true, R.color.ink), 0);
         SensorManager hardware = getSystemService(SensorManager.class);
         Sensor sensor = hardware.getDefaultSensor(Sensor.TYPE_LIGHT, true);
         if (sensor == null) sensor = hardware.getDefaultSensor(Sensor.TYPE_LIGHT);
         if (sensor != null && !sensor.isWakeUpSensor()) {
             Switch keepCpu = new Switch(this);
             keepCpu.setText("Работа с погашенным экраном");
+            keepCpu.setTextColor(getColor(R.color.ink));
+            int[][] checked = {{android.R.attr.state_checked}, {}};
+            int selectedColor = accent.color(night);
+            keepCpu.setThumbTintList(new ColorStateList(checked, new int[]{selectedColor, getColor(R.color.muted)}));
+            keepCpu.setTrackTintList(new ColorStateList(checked, new int[]{
+                    accent.tint(getColor(R.color.surface), night, 0.42f), getColor(R.color.outline)}));
+            keepCpu.setMinHeight(dp(48));
             keepCpu.setChecked(Connection.prefs(this).getBoolean("keep_cpu", false));
             keepCpu.setOnCheckedChangeListener((button, enabled) -> {
                 Connection.prefs(this).edit().putBoolean("keep_cpu", enabled).apply();
                 if (!"Передача остановлена".equals(LightService.status().detail)) service(null);
             });
-            add(options, keepCpu, 0);
-            add(options, text("При активной автояркости удерживает процессор телефона в рабочем состоянии.", 13,
-                    false, R.color.muted), 8);
-        } else {
-            add(options, text(sensor == null ? "Системный датчик освещённости недоступен" : "Датчик поддерживает пробуждение",
-                    14, false, R.color.muted), 0);
+            add(background, keepCpu, 6);
+            add(background, text("Может увеличить расход батареи.", 13, false, R.color.muted), 0);
+        } else if (sensor == null) {
+            add(background, text("Датчик освещённости недоступен", 14, false, R.color.muted), 6);
         }
-        add(options, text("Тема", 15, true, R.color.ink), 14);
-        themePicker = new Spinner(this, Spinner.MODE_DROPDOWN);
-        String[] themes = {"system", "light", "dark"};
-        ArrayAdapter<String> themeAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
-                new String[]{"Системная", "Светлая", "Тёмная"});
-        themeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        themePicker.setAdapter(themeAdapter);
-        String selected = Connection.prefs(this).getString("theme", "system");
-        themePicker.setSelection(java.util.Arrays.asList(themes).indexOf(selected));
-        themePicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View selectedView, int index, long id) {
-                if (themes[index].equals(Connection.prefs(MainActivity.this).getString("theme", "system"))) return;
-                Connection.prefs(MainActivity.this).edit().putString("theme", themes[index]).apply();
+        add(background, action("Добавить виджет", this::pinWidget, false), 12);
+        add(view, background, 12);
+
+        LinearLayout recovery = card();
+        add(recovery, text("Резервная копия", 19, true, R.color.ink), 0);
+        add(recovery, text("Сохраните подключение для восстановления после переустановки.", 14, false, R.color.muted), 6);
+        exportBackup = action("Сохранить копию", this::exportBackup, false);
+        importBackup = action("Восстановить из файла", this::pickBackup, false);
+        add(recovery, exportBackup, 12);
+        add(recovery, importBackup, 6);
+        add(view, recovery, 12);
+        return view;
+    }
+
+    private Spinner appearancePicker(String name, String key, String fallback, String[] choices, String[] labels) {
+        Spinner picker = new Spinner(this, Spinner.MODE_DROPDOWN);
+        picker.setMinimumHeight(dp(48));
+        picker.setContentDescription(name);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        picker.setAdapter(adapter);
+        String current = Connection.prefs(this).getString(key, fallback);
+        picker.setSelection(Math.max(0, Arrays.asList(choices).indexOf(current)));
+        picker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View selected, int index, long id) {
+                if (choices[index].equals(Connection.prefs(MainActivity.this).getString(key, fallback))) return;
+                Connection.prefs(MainActivity.this).edit().putString(key, choices[index]).apply();
                 recreate();
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
         });
-        add(options, themePicker, 4);
-        add(options, action("Добавить виджет", this::pinWidget), 10);
-        exportBackup = action("Сохранить резервную копию", this::exportBackup);
-        importBackup = action("Восстановить из файла", this::pickBackup);
-        add(options, exportBackup, 14);
-        add(options, importBackup, 4);
-        arrange(columns, overview, status, setup, options, false);
-        viewport.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-            int width = right - left;
-            if (width <= 0 || (width == oldRight - oldLeft && page.getLayoutParams().width > 0)) return;
-            int contentWidth = Math.min(width, dp(1050));
-            if (page.getLayoutParams().width != contentWidth) {
-                page.setLayoutParams(new FrameLayout.LayoutParams(contentWidth, -2, Gravity.CENTER_HORIZONTAL));
-            }
-            boolean expanded = contentWidth >= dp(660);
-            if (expanded != (columns.getOrientation() == LinearLayout.HORIZONTAL)) {
-                arrange(columns, overview, status, setup, options, expanded);
-            }
-        });
-        render();
+        return picker;
+    }
+
+    private void showScreen(int destination) {
+        if (screen == destination && page.getChildCount() != 0) return;
+        if (code.hasFocus()) {
+            getSystemService(android.view.inputmethod.InputMethodManager.class)
+                    .hideSoftInputFromWindow(code.getWindowToken(), 0);
+            code.clearFocus();
+        }
+        screen = destination;
+        page.removeAllViews();
+        add(page, screens[destination], 0);
+        scroll.scrollTo(0, 0);
+        for (int i = 0; i < navigation.length; i++) {
+            boolean current = i == destination;
+            navigation[i].setSelected(current);
+            styleAction(navigation[i], current);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (screen != OVERVIEW) showScreen(OVERVIEW);
+        else super.onBackPressed();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        state.putInt("screen", screen);
+        state.putBoolean("replacing", replacing);
+        state.putBoolean("entering_code", enteringCode);
         state.putString("code", code.getText().toString());
         if (backupToSave != null) state.putByteArray("encrypted_backup", backupToSave);
         super.onSaveInstanceState(state);
     }
 
-    private void arrange(LinearLayout columns, LinearLayout overview, LinearLayout status,
-                         LinearLayout setup, LinearLayout options, boolean expanded) {
+    private void arrangeOverview(boolean expanded) {
+        LinearLayout overview = screens[OVERVIEW];
+        int orientation = expanded ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL;
+        if (overview.getOrientation() == orientation) return;
+        View readings = overview.getChildAt(0);
+        View controls = overview.getChildAt(1);
         overview.removeAllViews();
-        columns.removeAllViews();
-        columns.setOrientation(expanded ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        overview.setOrientation(orientation);
         if (expanded) {
-            add(overview, status, 0);
-            add(overview, options, 14);
-            columns.addView(overview, new LinearLayout.LayoutParams(0, -2, 1));
-            LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -2, 1);
-            right.setMarginStart(dp(32));
-            columns.addView(setup, right);
+            overview.addView(readings, new LinearLayout.LayoutParams(0, -1, 1));
+            LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(0, -2, 1);
+            side.setMarginStart(dp(14));
+            overview.addView(controls, side);
         } else {
-            add(columns, status, 0);
-            add(columns, setup, 14);
-            add(columns, options, 14);
+            add(overview, readings, 0);
+            add(overview, controls, 12);
         }
+    }
+
+    private LinearLayout column() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        return layout;
     }
 
     private int dp(float value) {
@@ -234,43 +381,82 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout card() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(getColor(R.color.card));
-        background.setCornerRadius(dp(22));
-        card.setBackground(background);
+        return card(getColor(R.color.card));
+    }
+
+    private LinearLayout card(int color) {
+        LinearLayout card = column();
+        card.setPadding(dp(18), dp(18), dp(18), dp(18));
+        card.setBackground(rounded(color, 22));
         return card;
     }
 
-    private Button action(String title, Runnable pressed) {
+    private GradientDrawable rounded(int color, int radius) {
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(color);
+        background.setCornerRadius(dp(radius));
+        return background;
+    }
+
+    private Button action(String title, Runnable pressed, boolean primary) {
         Button button = new Button(this);
         button.setText(title);
         button.setAllCaps(false);
-        button.setBackgroundTintList(ColorStateList.valueOf(getColor(R.color.accent)));
-        button.setTextColor(getColor(R.color.onAccent));
+        button.setMinHeight(dp(48));
+        button.setPadding(dp(10), dp(8), dp(10), dp(8));
         button.setOnClickListener(view -> pressed.run());
+        styleAction(button, primary);
         return button;
+    }
+
+    private void styleAction(Button button, boolean primary) {
+        int[][] states = {{-android.R.attr.state_enabled}, {}};
+        int accentColor = accent.color(night);
+        int secondary = accent.tint(getColor(R.color.card), night, 0.09f);
+        int base = primary ? accentColor : secondary;
+        int ink = primary ? (night ? 0xff151923 : Color.WHITE) : getColor(R.color.ink);
+        GradientDrawable background = rounded(base, 14);
+        background.setColor(new ColorStateList(states, new int[]{secondary, base}));
+        int ripple = (primary ? ink : accentColor) & 0x00ffffff | 0x33000000;
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple), background, null));
+        button.setTextColor(new ColorStateList(states, new int[]{getColor(R.color.muted), ink}));
     }
 
     private void render() {
         LightService.Status status = LightService.status();
         boolean paired = Connection.prefs(this).contains("key");
-        link.setText(status.detail);
+        link.setText(status.connected ? "Телефон подключён к компьютеру"
+                : paired ? status.detail : "Компьютер ещё не подключён");
         light.setText(status.lux == null ? "— лк" : status.lux + " лк");
-        mode.setText(status.auto == null ? "Автояркость · —" :
-                status.auto ? status.active ? "Автояркость включена" : "Автояркость на паузе" : "Автояркость выключена");
+        mode.setText(status.auto == null ? "Доступно после подключения"
+                : status.auto ? status.active ? "Включена" : "На паузе · ждём показаний"
+                : "Выключена");
+        toggle.setVisibility(paired ? View.VISIBLE : View.GONE);
         toggle.setEnabled(status.connected);
-        toggle.setText(Boolean.TRUE.equals(status.auto) ? "Выключить автояркость" : "Включить автояркость");
-        connect.setVisibility(paired ? View.VISIBLE : View.GONE);
-        connect.setText("Передача остановлена".equals(status.detail) ? "Подключиться" : "Остановить передачу");
-        if (!pairing) {
-            pairingInfo.setText(paired ? "Компьютер сохранён. Новый код заменит сопряжение."
-                    : "Откройте LuxBridge на компьютере и покажите QR-код.");
+        toggle.setText(Boolean.TRUE.equals(status.auto) ? "Выключить" : "Включить");
+        boolean stopped = "Передача остановлена".equals(status.detail);
+        connect.setText(!paired ? "Подключить компьютер" : stopped ? "Подключиться" : "Остановить передачу");
+        boolean connectionActionIsPrimary = !paired || stopped;
+        if (connect.isSelected() != connectionActionIsPrimary) {
+            connect.setSelected(connectionActionIsPrimary);
+            styleAction(connect, connectionActionIsPrimary);
         }
+
         boolean ready = !pairing && !backupBusy;
+        pairedInfo.setVisibility(paired ? View.VISIBLE : View.GONE);
+        pairedInfo.setText(status.connected ? "Компьютер сохранён и подключён" : "Компьютер сохранён");
+        replace.setVisibility(paired ? View.VISIBLE : View.GONE);
+        replace.setText(replacing ? "Отмена" : "Заменить компьютер");
+        replace.setEnabled(ready);
+        pairingForm.setVisibility(!paired || replacing ? View.VISIBLE : View.GONE);
+        pairingInfo.setText(pairing ? "Проверяем компьютер…"
+                : pairingError != null ? pairingError : "Откройте LuxBridge на компьютере и отсканируйте его QR-код.");
+        codeOption.setText(enteringCode ? "Скрыть поле кода" : "Ввести код вручную");
+        codeOption.setEnabled(ready);
+        code.setVisibility(enteringCode ? View.VISIBLE : View.GONE);
+        pair.setVisibility(enteringCode ? View.VISIBLE : View.GONE);
         themePicker.setEnabled(ready);
+        accentPicker.setEnabled(ready);
         scan.setEnabled(ready);
         pair.setEnabled(ready);
         exportBackup.setEnabled(ready && paired);
@@ -331,6 +517,9 @@ public final class MainActivity extends Activity {
                 startTransmission(LightService.REFRESH);
                 LuxWidget.refresh(this);
                 code.setText("");
+                replacing = false;
+                enteringCode = false;
+                showScreen(OVERVIEW);
                 recreate();
                 toast("Сопряжение восстановлено");
             }, "Не удалось открыть копию. Проверьте пароль и файл."));
@@ -353,7 +542,7 @@ public final class MainActivity extends Activity {
             return;
         }
         pairing = true;
-        pairingInfo.setText("Проверяем компьютер…");
+        pairingError = null;
         render();
         Context context = getApplicationContext();
         new Thread(() -> {
@@ -365,6 +554,9 @@ public final class MainActivity extends Activity {
                     pairing = false;
                     if (isDestroyed()) return;
                     code.setText("");
+                    replacing = false;
+                    enteringCode = false;
+                    showScreen(OVERVIEW);
                     startTransmission(LightService.REFRESH);
                     render();
                 });
@@ -372,8 +564,8 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     pairing = false;
                     if (isDestroyed()) return;
+                    pairingError = Connection.pairingError(error, endpoint);
                     render();
-                    pairingInfo.setText(Connection.pairingError(error, endpoint));
                 });
             }
         }, "LuxBridge-Pair").start();

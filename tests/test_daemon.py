@@ -80,12 +80,17 @@ class RestoreTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(display.raw, 100)
                 self.assertFalse(restarted.status(True)["restoring"])
 
-    async def test_theme_is_persisted(self):
+    async def test_appearance_is_persisted(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             control = daemon.Controller(root, "pin", 0)
             self.assertEqual((await control.desktop({"op": "theme", "theme": "dark"}))["theme"], "dark")
-            self.assertEqual(daemon.Controller(root, "pin", 0).status(True)["theme"], "dark")
+            self.assertEqual((await control.desktop({"op": "accent", "accent": "violet"}))["accent"], "violet")
+            with self.assertRaises(ValueError):
+                await control.desktop({"op": "accent", "accent": "unknown"})
+            status = daemon.Controller(root, "pin", 0).status(True)
+            self.assertEqual(status["theme"], "dark")
+            self.assertEqual(status["accent"], "violet")
 
 
 class ProtocolTest(unittest.IsolatedAsyncioTestCase):

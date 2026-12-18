@@ -15,9 +15,9 @@ Download the Android APK and the Linux package for your distribution from [GitHu
 
 | Distribution | Install |
 | --- | --- |
-| Debian 13 or Ubuntu 24.04 and newer | `sudo apt install ./luxbridge_1.4.1-1_all.deb` |
-| Fedora | `sudo dnf install ./luxbridge-1.4.1-1.noarch.rpm` |
-| Arch Linux and compatible distributions | `sudo pacman -U ./luxbridge-1.4.1-1-any.pkg.tar.zst` |
+| Debian 13 or Ubuntu 24.04 and newer | `sudo apt install ./luxbridge_1.5.0-1_all.deb` |
+| Fedora | `sudo dnf install ./luxbridge-1.5.0-1.noarch.rpm` |
+| Arch Linux and compatible distributions | `sudo pacman -U ./luxbridge-1.5.0-1-any.pkg.tar.zst` |
 
 Start the service as your desktop user, then open **LuxBridge** from the application menu.
 
@@ -41,21 +41,21 @@ A manual launcher at `~/.local/bin/luxbridge` may take precedence over the syste
 
 1. Install `LuxBridge.apk` on the phone and connect both devices to the same Wi-Fi network.
 2. Open LuxBridge on Linux. When no phone is paired, the QR code appears in the main window. Use **Replace phone** (Russian **Заменить телефон**) to create a code for another phone.
-3. In the Android app tap **Scan QR code** (**Сканировать QR-код**). Alternatively, copy the code from Linux and paste it on the phone. Each code expires after three minutes.
-4. Turn on automatic brightness and set the minimum and maximum for each monitor on Linux. Save each monitor’s settings. To set brightness manually, turn off automatic brightness globally or for that monitor.
-5. Add the LuxBridge widget through the app or the home screen. Long-press it and use the launcher's resize handles. The compact layout toggles automatic brightness by tapping the whole tile. The wider layouts have a separate switch. Available sizes depend on the launcher grid.
+3. On Android open **Connection** (**Связь**) and tap **Scan QR code** (**Сканировать QR-код**). To paste a code from Linux, use **Enter code manually** (**Ввести код вручную**). Each code expires after three minutes.
+4. Turn on automatic brightness and set the minimum and maximum for each display under **Monitors** (**Мониторы**) on Linux. Save each monitor’s settings. To set brightness manually, turn off automatic brightness globally or for that monitor.
+5. Add the LuxBridge widget under **Settings** (**Настройки**) or from the home screen. Long-press it and use the launcher's resize handles. The compact layout toggles automatic brightness by tapping the whole tile. The wider layouts have a separate switch. Available sizes depend on the launcher grid.
 
-On a narrow screen the app uses one column. A wide window, such as the inner display of a foldable, shows status and options beside pairing. The phone keeps its pairing when the layout changes. The current interface labels are in Russian.
+On a narrow screen the app uses one column. A wide window, such as the inner display of a foldable, shows the light reading beside the brightness controls. The phone keeps its pairing when the layout changes. The current interface labels are in Russian.
 
 Turning off automatic brightness restores each monitor’s brightness from before automatic adjustment. Losing the connection holds the last brightness. Automatic brightness resumes after reconnection only if it was left enabled. Pairing uses TLS with a certificate fingerprint in the QR code and a device-specific key.
 
-Choose **Theme → Dark** in the Linux window menu. On Android, open the theme selector in the options section. Both apps can also follow the system theme.
+Open **Settings** (**Настройки**) on either platform to choose the theme and accent color.
 
 ## Keep your pairing when updating or reinstalling
 
 On Android, install an update over the existing app using an APK signed with the same key. The update preserves the paired computer and app settings.
 
-Before uninstalling, tap **Save backup** (**Сохранить резервную копию**), choose a password of at least 12 characters, and save the encrypted `LuxBridge.lbx` file in Downloads. After reinstalling, tap **Restore from file** (**Восстановить из файла**), select that file and enter its password. This restores the computer, theme and screen-off option. For the connection to work, the original computer must still recognize that pairing. If the pairing was revoked or replaced on the computer, pair again.
+Before uninstalling, open **Settings** and tap **Save backup** (**Сохранить копию**), choose a password of at least 12 characters, and save the encrypted `LuxBridge.lbx` file in Downloads. After reinstalling, tap **Restore from file** (**Восстановить из файла**), select that file and enter its password. This restores the computer, theme, accent color and screen-off option. For the connection to work, the original computer must still recognize that pairing. If the pairing was revoked or replaced on the computer, pair again.
 
 On Linux, install the newer package over the old one and restart the user service.
 

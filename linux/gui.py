@@ -11,7 +11,18 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
-from daemon import SOCKET
+from daemon import ACCENT_CHOICES, SOCKET
+
+
+# Background and standalone foreground in light and dark appearance.
+ACCENT_COLORS = {
+    "blue": (("#315FC1", "#244DA3"), ("#ACC7FF", "#ACC7FF")),
+    "violet": (("#6747AD", "#55358E"), ("#D2BBFF", "#D2BBFF")),
+    "teal": (("#006D74", "#005960"), ("#79D6DD", "#79D6DD")),
+    "amber": (("#8A550E", "#754505"), ("#F2C079", "#F2C079")),
+}
+ACCENT_LABELS = {"blue": "Синий", "violet": "Фиолетовый", "teal": "Бирюзовый",
+                 "amber": "Янтарный", "system": "Системный"}
 
 
 def request(message):
@@ -56,18 +67,21 @@ class MonitorCard:
         self.brightness.add_suffix(self.slider)
         self.brightness.add_suffix(self.apply)
         self.group.add(self.brightness)
+        tune = Adw.ExpanderRow(title="Настройки автояркости")
+        self.tune = tune
+        self.group.add(tune)
         self.auto = Adw.SwitchRow(title="Учитывать освещённость")
-        self.group.add(self.auto)
+        tune.add_row(self.auto)
         self.low, self.high = spin(), spin()
         for title, field in (("Минимальная яркость, %", self.low), ("Максимальная яркость, %", self.high)):
             row = Adw.ActionRow(title=title)
             field.set_valign(Gtk.Align.CENTER)
             row.add_suffix(field)
             row.set_activatable_widget(field)
-            self.group.add(row)
-        row = Adw.ActionRow(title="Диапазон автояркости")
+            tune.add_row(row)
+        row = Adw.ActionRow(title="Диапазон яркости")
         row.add_suffix(button("Сохранить", self.save))
-        self.group.add(row)
+        tune.add_row(row)
 
     def slider_changed(self, *_):
         if not self.loading:
@@ -90,15 +104,26 @@ class MonitorCard:
         self.group.set_description(display["connector"])
         current = display["brightness"]
         error = display["error"]
-        self.brightness.set_subtitle(error or ("Восстанавливаем прежнюю яркость"
-                                               if display.get("restoring") else f"Сейчас {current}%"))
         cfg = display["settings"]
+        automatic = auto and cfg["auto"]
+        if error:
+            status = error
+        elif display.get("restoring"):
+            status = "Восстанавливаем прежнюю яркость"
+        elif current is None:
+            status = "Ожидаем данные от монитора"
+        elif automatic:
+            status = f"Сейчас {current}% · управляет автояркость"
+        else:
+            status = f"Сейчас {current}% · ручное управление"
+        self.brightness.set_subtitle(status)
+        self.tune.set_subtitle(f'{cfg["min"]}–{cfg["max"]}% · {"вкл." if cfg["auto"] else "выкл."}')
         if cfg != self.config:
             self.config = cfg
             self.auto.set_active(cfg["auto"])
             self.low.set_value(cfg["min"])
             self.high.set_value(cfg["max"])
-        eligible = not error and current is not None and not (auto and cfg["auto"])
+        eligible = not error and current is not None and not automatic
         self.slider.set_sensitive(eligible)
         self.apply.set_sensitive(eligible)
         if current is not None and (not self.edited or not eligible):
@@ -209,6 +234,9 @@ class App(Adw.Application):
         self.mode_pending = False
         self.revision = -1
         self.pairing_revision = None
+        self.accent = "blue"
+        self.applied_accent = None
+        self.accent_provider = Gtk.CssProvider()
         self.replacing = False
         self.paired = False
         self.window = None
@@ -217,47 +245,86 @@ class App(Adw.Application):
         if self.window:
             self.window.present()
             return
-        self.window = Adw.ApplicationWindow(application=self, title="LuxBridge", default_width=630, default_height=740)
+        self.window = Adw.ApplicationWindow(application=self, title="LuxBridge", default_width=690, default_height=680)
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        menu = Gio.Menu()
-        menu.append("Проверить мониторы", "app.scan")
-        menu.append("Забыть телефон", "app.forget")
-        themes = Gio.Menu()
-        for key, label in (("system", "Системная"), ("light", "Светлая"), ("dark", "Тёмная")):
-            item = Gio.MenuItem.new(label, None)
-            item.set_action_and_target_value("app.theme", GLib.Variant.new_string(key))
-            themes.append_item(item)
-        menu.append_submenu("Тема", themes)
-        self.theme_action = Gio.SimpleAction.new_stateful(
-            "theme", GLib.VariantType.new("s"), GLib.Variant.new_string("system"))
-        self.theme_action.connect("activate", self.change_theme)
-        self.add_action(self.theme_action)
-        for name, callback in (("scan", self.scan), ("forget", self.forget)):
-            action = Gio.SimpleAction.new(name, None)
-            action.connect("activate", callback)
-            self.add_action(action)
-        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
+
+        self.pages = Adw.ViewStack()
+        toolbar.set_content(self.pages)
         toolbar.add_top_bar(header)
+        nav = Adw.ViewSwitcherBar(stack=self.pages, reveal=True)
+        toolbar.add_bottom_bar(nav)
         self.overlay = Adw.ToastOverlay()
         self.overlay.set_child(toolbar)
         self.window.set_content(self.overlay)
-        self.page = Adw.PreferencesPage()
-        toolbar.set_content(self.page)
-        general = Adw.PreferencesGroup(title="Освещение")
+        Gtk.StyleContext.add_provider_for_display(
+            self.window.get_display(), self.accent_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.get_style_manager().connect("notify::dark", self.apply_accent)
+        self.apply_accent()
+
+        overview = Adw.PreferencesPage()
+        self.pages.add_titled_with_icon(overview, "overview", "Обзор", "view-grid-symbolic")
+        light_group = Adw.PreferencesGroup()
+        hero = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, halign=Gtk.Align.FILL)
+        hero.add_css_class("card")
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
+                       margin_top=26, margin_bottom=26, margin_start=22, margin_end=22)
+        hero.append(body)
+        sun = Gtk.Image.new_from_icon_name("weather-clear-symbolic")
+        sun.set_pixel_size(24)
+        sun.add_css_class("accent")
+        body.append(sun)
+        self.lux = Gtk.Label(label="—")
+        self.lux.add_css_class("title-1")
+        body.append(self.lux)
+        light_label = Gtk.Label(label="Освещённость комнаты")
+        light_label.add_css_class("dim-label")
+        body.append(light_label)
+        light_group.add(hero)
+        overview.add(light_group)
+
+        controls = Adw.PreferencesGroup(title="Управление")
         self.mode = Adw.SwitchRow(title="Автояркость")
         self.mode.connect("notify::active", self.change_mode)
-        general.add(self.mode)
-        self.lux = Adw.ActionRow(title="Освещённость комнаты", subtitle="—")
-        general.add(self.lux)
-        self.phone = Adw.ActionRow(title="Телефон", subtitle="Подключение к службе…")
+        controls.add(self.mode)
+        self.phone = Adw.ActionRow(title="Телефон", subtitle="Подключаемся к службе…")
+        self.connection_icon = Gtk.Image.new_from_icon_name("network-offline-symbolic")
+        self.phone.add_prefix(self.connection_icon)
         self.pair = button("Заменить телефон", self.toggle_pairing)
         self.pair.set_visible(False)
         self.phone.add_suffix(self.pair)
-        general.add(self.phone)
-        self.page.add(general)
+        controls.add(self.phone)
+        overview.add(controls)
         self.pairing = PairingPanel(self)
-        self.page.add(self.pairing.group)
+        overview.add(self.pairing.group)
+
+        self.monitor_page = Adw.PreferencesPage()
+        self.pages.add_titled_with_icon(self.monitor_page, "monitors", "Мониторы", "video-display-symbolic")
+        monitor_tools = Adw.PreferencesGroup()
+        self.monitor_info = Adw.ActionRow(title="Подключённые мониторы", subtitle="Проверяем подключение…")
+        self.scan_button = button("Обновить список", self.scan)
+        self.monitor_info.add_suffix(self.scan_button)
+        monitor_tools.add(self.monitor_info)
+        self.monitor_page.add(monitor_tools)
+
+        preferences = Adw.PreferencesPage()
+        self.pages.add_titled_with_icon(preferences, "settings", "Настройки", "preferences-system-symbolic")
+        appearance = Adw.PreferencesGroup(title="Оформление")
+        self.theme_row = Adw.ComboRow(title="Тема", model=Gtk.StringList.new(["Системная", "Светлая", "Тёмная"]))
+        self.theme_row.connect("notify::selected", self.change_theme)
+        appearance.add(self.theme_row)
+        self.accent_row = Adw.ComboRow(title="Акцентный цвет", model=Gtk.StringList.new(
+            [ACCENT_LABELS[key] for key in ACCENT_CHOICES]))
+        self.accent_row.connect("notify::selected", self.change_accent)
+        appearance.add(self.accent_row)
+        preferences.add(appearance)
+        connection = Adw.PreferencesGroup(title="Сопряжение")
+        forget_row = Adw.ActionRow(title="Удалить сопряжение", subtitle="Для нового подключения понадобится QR-код")
+        self.forget_button = button("Забыть телефон", self.forget)
+        self.forget_button.add_css_class("destructive-action")
+        forget_row.add_suffix(self.forget_button)
+        connection.add(forget_row)
+        preferences.add(connection)
         self.window.present()
         self.periodic()
         GLib.timeout_add_seconds(2, self.periodic)
@@ -279,8 +346,13 @@ class App(Adw.Application):
             except (OSError, ValueError) as error:
                 if quiet:
                     self.phone.set_subtitle("Служба недоступна")
+                    self.connection_icon.set_from_icon_name("network-offline-symbolic")
                     self.mode.set_sensitive(False)
                     self.pair.set_sensitive(False)
+                    self.theme_row.set_sensitive(False)
+                    self.accent_row.set_sensitive(False)
+                    self.scan_button.set_sensitive(False)
+                    self.forget_button.set_sensitive(False)
                 elif failed is None:
                     self.toast(str(error))
                 if failed:
@@ -299,15 +371,22 @@ class App(Adw.Application):
         schemes = {"system": Adw.ColorScheme.DEFAULT, "light": Adw.ColorScheme.FORCE_LIGHT,
                    "dark": Adw.ColorScheme.FORCE_DARK}
         self.get_style_manager().set_color_scheme(schemes.get(theme, Adw.ColorScheme.DEFAULT))
-        self.theme_action.set_state(GLib.Variant.new_string(theme))
         self.loading = True
-        self.mode.set_sensitive(True)
+        self.theme_row.set_selected(tuple(schemes).index(theme) if theme in schemes else 0)
+        self.theme_row.set_sensitive(True)
+        accent = data.get("accent", "blue")
+        self.accent = accent if accent in ACCENT_CHOICES else "blue"
+        self.accent_row.set_selected(ACCENT_CHOICES.index(self.accent))
+        self.accent_row.set_sensitive(True)
+        self.apply_accent()
+        self.mode.set_sensitive(not self.mode_pending)
         self.pair.set_sensitive(True)
+        self.scan_button.set_sensitive(True)
         if not self.mode_pending and data["mode_revision"] >= self.revision:
             self.revision = data["mode_revision"]
             self.mode.set_active(data["auto"])
         self.loading = False
-        self.lux.set_subtitle("—" if data["lux"] is None else f'{data["lux"]:g} лк')
+        self.lux.set_text("—" if data["lux"] is None else f'{data["lux"]:g} лк')
         self.mode.set_subtitle(
             "Регулировка активна" if data["active"] else
             "Пауза · ожидание показаний датчика" if data["auto"] else
@@ -319,20 +398,24 @@ class App(Adw.Application):
             self.toast("Телефон сопряжён")
         self.pairing_revision = pairing_revision
         self.pair.set_visible(self.paired)
+        self.forget_button.set_sensitive(self.paired)
+        self.connection_icon.set_from_icon_name(
+            "network-wireless-signal-excellent-symbolic" if data["connected"] else "network-offline-symbolic")
         self.pair.set_label("Отмена" if self.replacing else "Заменить телефон")
         self.phone.set_subtitle(
             "Подключён по Wi-Fi" if data["connected"] else
             "Сопряжён · ожидание подключения" if self.paired else "Ожидаем сопряжение")
         self.pairing.render(not self.paired or self.replacing)
         live_ids = {display["id"] for display in data["displays"]}
+        self.monitor_info.set_subtitle(f"Обнаружено: {len(live_ids)}" if live_ids else "Мониторы не обнаружены")
         for display_id in self.cards.keys() - live_ids:
-            self.page.remove(self.cards.pop(display_id).group)
+            self.monitor_page.remove(self.cards.pop(display_id).group)
         for display in data["displays"]:
             card = self.cards.get(display["id"])
             if card is None:
                 card = MonitorCard(self, display)
                 self.cards[display["id"]] = card
-                self.page.add(card.group)
+                self.monitor_page.add(card.group)
             card.render(display, data["auto"])
 
     def change_mode(self, *_):
@@ -348,8 +431,33 @@ class App(Adw.Application):
                     self.periodic()
             self.call({"op": "mode", "auto": self.mode.get_active()}, complete, failed=lambda _: complete())
 
-    def change_theme(self, _, value):
-        self.call({"op": "theme", "theme": value.get_string()}, self.render)
+    def change_theme(self, row, *_):
+        if not self.loading:
+            theme = ("system", "light", "dark")[row.get_selected()]
+            self.call({"op": "theme", "theme": theme}, self.render)
+
+    def change_accent(self, row, *_):
+        if not self.loading:
+            self.call({"op": "accent", "accent": ACCENT_CHOICES[row.get_selected()]}, self.render)
+
+    def apply_accent(self, *_):
+        dark = self.get_style_manager().get_dark()
+        selection = (self.accent, dark)
+        if selection == self.applied_accent:
+            return
+
+        css = ""
+        if self.accent != "system":
+            background, foreground = ACCENT_COLORS[self.accent][dark]
+            on_accent = "#151923" if dark else "#ffffff"
+            if Gtk.check_version(4, 16, 0) is None and (Adw.get_major_version(), Adw.get_minor_version()) >= (1, 6):
+                css = (f":root {{ --accent-bg-color: {background}; --accent-color: {foreground}; "
+                       f"--accent-fg-color: {on_accent}; }}")
+            else:
+                css = (f"@define-color accent_bg_color {background}; @define-color accent_color {foreground}; "
+                       f"@define-color accent_fg_color {on_accent};")
+        self.accent_provider.load_from_data(css.encode())
+        self.applied_accent = selection
 
     def scan(self, *_):
         self.call({"op": "scan"}, lambda _: self.toast("Проверяем DDC/CI"))

@@ -1,5 +1,5 @@
 Name:           luxbridge
-Version:        1.4.1
+Version:        1.5.0
 Release:        1%{?dist}
 Summary:        Android-powered automatic brightness for external monitors
 License:        LicenseRef-LuxBridge
@@ -31,4 +31,5 @@ bash packaging/stage-linux.sh "%{buildroot}"
 /usr/lib/luxbridge/
 /usr/lib/systemd/user/luxbridge.service
 /usr/share/applications/ru.luxbridge.Desktop.desktop
+/usr/share/icons/hicolor/128x128/apps/ru.luxbridge.Desktop.png
 %doc /usr/share/doc/luxbridge/

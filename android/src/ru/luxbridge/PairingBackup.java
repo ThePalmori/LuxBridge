@@ -20,6 +20,7 @@ final class PairingBackup {
         byte[] plain = new JSONObject().put("address", endpoint.address).put("port", endpoint.port)
                 .put("pin", endpoint.pin).put("host", endpoint.host).put("key", key)
                 .put("theme", settings.getString("theme", "system"))
+                .put("accent", settings.getString("accent", "blue"))
                 .put("keep_cpu", settings.getBoolean("keep_cpu", false))
                 .toString().getBytes(StandardCharsets.UTF_8);
         try {
@@ -51,7 +52,9 @@ final class PairingBackup {
                 throw new IOException("Неизвестная тема в резервной копии");
             }
             SharedPreferences.Editor editor = endpoint.write(settings.edit(), key);
-            if (!editor.putString("theme", theme).putBoolean("keep_cpu", data.getBoolean("keep_cpu")).commit()) {
+            String accent = data.optString("accent", settings.getString("accent", "blue"));
+            if (!editor.putString("theme", theme).putString("accent", AccentPalette.fromKey(accent).key)
+                    .putBoolean("keep_cpu", data.getBoolean("keep_cpu")).commit()) {
                 throw new IOException("Не удалось сохранить настройки");
             }
         } finally {

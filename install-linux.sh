@@ -9,6 +9,7 @@ install -Dm644 linux/daemon.py "$HOME/.local/lib/luxbridge/daemon.py"
 install -Dm644 linux/gui.py "$HOME/.local/lib/luxbridge/gui.py"
 install -Dm644 linux/luxbridge.service "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/luxbridge.service"
 install -Dm644 linux/ru.luxbridge.Desktop.desktop "${XDG_DATA_HOME:-$HOME/.local/share}/applications/ru.luxbridge.Desktop.desktop"
+install -Dm644 linux/ru.luxbridge.Desktop.png "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/128x128/apps/ru.luxbridge.Desktop.png"
 install -Dm755 linux/luxbridge "$HOME/.local/bin/luxbridge"
 systemctl --user daemon-reload
 systemctl --user enable luxbridge.service
